@@ -5,13 +5,63 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from docfetcher.index import add_root, scan_root
+from docfetcher.index import add_root, canonical, scan_root
 from docfetcher.ui import Application
 
 
 class UITests(unittest.TestCase):
+    def test_drag_and_drop_adds_directories_and_reports_invalid_items(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            first = base / "folder with spaces"
+            second = base / "中文 {目录}"
+            selected = base / "selected"
+            first.mkdir()
+            second.mkdir()
+            selected.mkdir()
+            file = base / "not a folder.txt"
+            file.write_text("unchanged", encoding="utf-8")
+            with mock.patch("docfetcher.ui.data_dir", return_value=base), \
+                 mock.patch("docfetcher.ui.start_background"), \
+                 mock.patch("docfetcher.ui.autostart_enabled", return_value=False), \
+                 mock.patch("docfetcher.ui.messagebox.showerror") as showerror:
+                app = Application()
+                try:
+                    app.update()
+                    target = app.root_list
+                    x = target.winfo_rootx() + 10
+                    y = target.winfo_rooty() + 10
+                    with mock.patch.object(app, "refresh_index") as refresh:
+                        enter = app.tk.call("::tkdnd::olednd::HandleDragEnter", str(target),
+                                            ("CF_HDROP",), ("copy", "move"), (), x, y, (), ())
+                        dropped = app.tk.call("::tkdnd::olednd::HandleDrop", str(target), (), x, y,
+                                              "CF_HDROP", (str(first), str(second), str(file), str(first)))
+                    self.assertEqual(enter, "copy")
+                    self.assertEqual(dropped, "copy")
+                    self.assertEqual({row["path"] for row in app.roots},
+                                     {canonical(str(first)), canonical(str(second))})
+                    refresh.assert_called_once()
+                    showerror.assert_called_once()
+                    self.assertIn(str(file), showerror.call_args.args[1])
+                    self.assertIn(str(first), showerror.call_args.args[1])
+                    self.assertTrue(first.is_dir())
+                    self.assertEqual(file.read_text(encoding="utf-8"), "unchanged")
+                    showerror.reset_mock()
+                    self.assertEqual(app.drop_directories(SimpleNamespace(data="{invalid")), "copy")
+                    showerror.assert_called_once()
+                    showerror.reset_mock()
+                    with mock.patch("docfetcher.ui.filedialog.askdirectory", return_value=str(selected)), \
+                         mock.patch.object(app, "refresh_index") as refresh:
+                        app.add_directory()
+                    self.assertIn(canonical(str(selected)), {row["path"] for row in app.roots})
+                    refresh.assert_called_once()
+                    showerror.assert_not_called()
+                finally:
+                    app.close()
+
     def test_dpi_awareness_in_fresh_process(self):
         code = """
 import ctypes

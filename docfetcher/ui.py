@@ -8,6 +8,8 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
+from tkinterdnd2 import COPY, DND_FILES, TkinterDnD
+
 from .index import add_root, connect, data_dir, get_setting, normalize, remove_root, search, set_setting
 from .service import autostart_enabled, is_running, set_autostart, start_background
 
@@ -29,7 +31,7 @@ def enable_high_dpi():
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-class Application(tk.Tk):
+class Application(TkinterDnD.Tk):
     def __init__(self):
         enable_high_dpi()
         super().__init__()
@@ -49,7 +51,7 @@ class Application(tk.Tk):
         self.build()
         self.refresh_roots()
         self.update_status()
-        self.after(100, self.drain_events)
+        self.events_timer = self.after(100, self.drain_events)
         self.protocol("WM_DELETE_WINDOW", self.close)
         if not is_running(self.db):
             self.start_worker()
@@ -144,7 +146,8 @@ class Application(tk.Tk):
         right = ttk.Panedwindow(layout, orient="vertical")
         layout.add(left, weight=1)
         layout.add(right, weight=4)
-        ttk.Label(left, text="索引目录", style="Section.TLabel").pack(fill="x")
+        heading = ttk.Label(left, text="索引目录 · 拖入添加", style="Section.TLabel")
+        heading.pack(fill="x")
         self.root_list = tk.Listbox(left, exportselection=False, background="#252526",
                                     foreground="#cccccc", selectbackground="#094771",
                                     selectforeground="#ffffff", borderwidth=0, highlightthickness=0,
@@ -159,6 +162,11 @@ class Application(tk.Tk):
             row=0, column=1, sticky="ew")
         ttk.Button(root_buttons, text="刷新索引", command=self.refresh_index, width=0).grid(
             row=1, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        for target in (left, heading, self.root_list, root_buttons, *root_buttons.winfo_children()):
+            target.drop_target_register(DND_FILES)
+            target.dnd_bind("<<DropEnter>>", lambda _: COPY)
+            target.dnd_bind("<<DropPosition>>", lambda _: COPY)
+            target.dnd_bind("<<Drop>>", self.drop_directories)
 
         results_frame = ttk.Frame(right)
         preview_frame = ttk.Frame(right)
@@ -220,14 +228,35 @@ class Application(tk.Tk):
 
     def add_directory(self):
         path = filedialog.askdirectory(parent=self)
-        if not path:
-            return
+        if path:
+            self.add_directories((path,))
+
+    def drop_directories(self, event):
         try:
-            add_root(self.db, path)
+            paths = self.tk.splitlist(event.data)
+        except tk.TclError as exc:
+            messagebox.showerror("拖放失败", f"无法读取拖放的路径：{exc}", parent=self)
+            return COPY
+        if not paths:
+            messagebox.showerror("拖放失败", "未收到文件夹路径。", parent=self)
+            return COPY
+        self.add_directories(paths)
+        return COPY
+
+    def add_directories(self, paths):
+        errors = []
+        added = False
+        for path in paths:
+            try:
+                add_root(self.db, path)
+                added = True
+            except (OSError, ValueError) as exc:
+                errors.append(f"{path}\n{exc}")
+        if added:
             self.refresh_roots()
             self.refresh_index()
-        except (OSError, ValueError) as exc:
-            messagebox.showerror("添加失败", str(exc), parent=self)
+        if errors:
+            messagebox.showerror("添加失败", "\n\n".join(errors), parent=self)
 
     def remove_directory(self):
         selection = self.root_list.curselection()
@@ -283,7 +312,7 @@ class Application(tk.Tk):
         if count:
             text += f"  |  {count} 个索引问题"
         self.status.set(text)
-        self.after(2000, self.update_status)
+        self.status_timer = self.after(2000, self.update_status)
 
     def show_issues(self):
         issues = self.db.execute("SELECT path,message FROM issues ORDER BY path").fetchall()
@@ -374,7 +403,7 @@ class Application(tk.Tk):
                     self.render_preview(*value)
         except queue.Empty:
             pass
-        self.after(100, self.drain_events)
+        self.events_timer = self.after(100, self.drain_events)
 
     def clear_preview(self):
         self.preview.configure(state="normal")
@@ -410,6 +439,8 @@ class Application(tk.Tk):
             messagebox.showerror("打开失败", str(exc), parent=self)
 
     def close(self):
+        self.after_cancel(self.events_timer)
+        self.after_cancel(self.status_timer)
         self.db.close()
         self.destroy()
 
