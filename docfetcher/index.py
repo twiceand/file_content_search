@@ -1,8 +1,13 @@
 import os
 import sqlite3
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from .extract import SUPPORTED_EXTENSIONS, extract_text
+
+
+INDEX_WORKERS = 4
+MAX_PENDING_FILES = INDEX_WORKERS * 2
 
 
 def data_dir() -> Path:
@@ -93,6 +98,14 @@ def get_setting(db: sqlite3.Connection, key: str, default: str = "") -> str:
     return row["value"] if row else default
 
 
+def extract_stable(path: str, size: int, modified_ns: int) -> str:
+    text = extract_text(Path(path))
+    after = os.stat(path)
+    if (size, modified_ns) != (after.st_size, after.st_mtime_ns):
+        raise OSError("读取期间文件发生变化，将在下次扫描重试")
+    return text
+
+
 def scan_root(db: sqlite3.Connection, root_id: int, root_path: str, should_stop=lambda: False) -> None:
     existing = {row["path"]: (row["size"], row["modified_ns"])
                 for row in db.execute("SELECT path,size,modified_ns FROM documents WHERE root_id=?", (root_id,))}
@@ -109,43 +122,72 @@ def scan_root(db: sqlite3.Connection, root_id: int, root_path: str, should_stop=
         failed_dirs.append(root_path)
         issues[root_path] = "目录不存在或不可访问；保留原索引"
     else:
-        for current, dirs, files in os.walk(root_path, followlinks=False, onerror=walk_error):
-            if should_stop():
-                return
-            dirs[:] = [
-                name for name in dirs
-                if not os.path.islink(os.path.join(current, name))
-                and not os.path.isjunction(os.path.join(current, name))
-            ]
-            for name in files:
+        pending = {}
+        executor = ThreadPoolExecutor(max_workers=INDEX_WORKERS, thread_name_prefix="doc-index")
+
+        def drain() -> bool:
+            while pending and not should_stop():
+                done, _ = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
                 if should_stop():
-                    return
-                path = canonical(os.path.join(current, name))
-                if os.path.islink(os.path.join(current, name)) or Path(path).suffix.lower() not in SUPPORTED_EXTENSIONS:
-                    continue
-                seen.add(path)
-                try:
-                    stat = os.stat(path)
-                    if existing.get(path) == (stat.st_size, stat.st_mtime_ns):
-                        continue
-                    text = extract_text(Path(path))
-                    after = os.stat(path)
-                    if (stat.st_size, stat.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-                        raise OSError("读取期间文件发生变化，将在下次扫描重试")
-                except Exception as exc:
-                    issues[path] = f"{type(exc).__name__}: {exc}"
+                    return False
+                if not done:
                     continue
                 with db:
                     if not db.execute("SELECT 1 FROM roots WHERE id=?", (root_id,)).fetchone():
-                        return
-                    db.execute(
-                        "INSERT INTO documents(root_id,path,size,modified_ns,text,normalized) "
-                        "VALUES (?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET "
-                        "root_id=excluded.root_id,size=excluded.size,modified_ns=excluded.modified_ns,"
-                        "text=excluded.text,normalized=excluded.normalized",
-                        (root_id, path, stat.st_size, stat.st_mtime_ns, text, normalize(text)),
-                    )
+                        return False
+                    for future in done:
+                        path, size, modified_ns = pending.pop(future)
+                        try:
+                            text = future.result()
+                        except Exception as exc:
+                            issues[path] = f"{type(exc).__name__}: {exc}"
+                            continue
+                        db.execute(
+                            "INSERT INTO documents(root_id,path,size,modified_ns,text,normalized) "
+                            "VALUES (?,?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET "
+                            "root_id=excluded.root_id,size=excluded.size,modified_ns=excluded.modified_ns,"
+                            "text=excluded.text,normalized=excluded.normalized",
+                            (root_id, path, size, modified_ns, text, normalize(text)),
+                        )
+                return True
+            return not should_stop()
 
+        try:
+            for current, dirs, files in os.walk(root_path, followlinks=False, onerror=walk_error):
+                if should_stop():
+                    return
+                dirs[:] = [
+                    name for name in dirs
+                    if not os.path.islink(os.path.join(current, name))
+                    and not os.path.isjunction(os.path.join(current, name))
+                ]
+                for name in files:
+                    if should_stop():
+                        return
+                    path = canonical(os.path.join(current, name))
+                    if os.path.islink(os.path.join(current, name)) or Path(path).suffix.lower() not in SUPPORTED_EXTENSIONS:
+                        continue
+                    seen.add(path)
+                    try:
+                        stat = os.stat(path)
+                    except OSError as exc:
+                        issues[path] = f"{type(exc).__name__}: {exc}"
+                        continue
+                    if existing.get(path) == (stat.st_size, stat.st_mtime_ns):
+                        continue
+                    while len(pending) >= MAX_PENDING_FILES:
+                        if not drain():
+                            return
+                    future = executor.submit(extract_stable, path, stat.st_size, stat.st_mtime_ns)
+                    pending[future] = (path, stat.st_size, stat.st_mtime_ns)
+            while pending:
+                if not drain():
+                    return
+        finally:
+            executor.shutdown(wait=True, cancel_futures=True)
+
+    if should_stop():
+        return
     if not os.path.isdir(root_path) and root_path not in failed_dirs:
         failed_dirs.append(root_path)
         issues[root_path] = "扫描期间目录不可访问；保留原索引"
