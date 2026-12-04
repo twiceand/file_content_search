@@ -13,7 +13,7 @@ namespace DocFetcher.Wpf;
 
 public partial class MainWindow : Window
 {
-    private PythonBridge? bridge;
+    private RustBridge? bridge;
     private readonly DispatcherTimer statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool polling;
     private bool settingAutostart;
@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            bridge = new PythonBridge();
+            bridge = new RustBridge();
             InitialState state = await bridge.CallAsync<InitialState>("initialize");
             SetRoots(state.Roots);
             settingAutostart = true;
