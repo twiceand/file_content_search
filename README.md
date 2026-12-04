@@ -1,0 +1,42 @@
+# 本地文档搜索
+
+参考 [DocFetcher 官方说明](https://docfetcher.sourceforge.io/zh/) 实现的 Python Windows 桌面搜索工具。它不是 DocFetcher 的完整复刻，也不能直接使用 DocFetcher 的索引。
+
+## 安装和运行
+
+需要 Windows、Python 3.12 或更新版本（包含 Tkinter 和支持 FTS5 trigram 的 SQLite），以及 `requirements.txt` 中的依赖。已在 Python 3.15 和 SQLite 3.53 上验证。
+
+在项目目录打开 PowerShell：
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
+
+选择“添加”，为需要搜索的目录建立索引。首次索引需要时间；输入查询后按回车或点击“搜索”。可以按目录、文件类型和文件大小筛选结果，选择结果显示文本预览，双击结果或点击“打开原文件”可使用系统默认应用查看原始排版。
+
+界面采用参考 VS Code 的深色主题；系统原生文件选择和提示对话框仍使用 Windows 的外观。
+启动时启用 Windows 高 DPI 感知，以减少显示缩放造成的字体模糊；界面默认使用较易阅读的字号。
+
+## 搜索和索引
+
+- 整段输入作为连续文本匹配，支持中文，忽略英文 ASCII 字母大小写；不支持布尔、通配符、模糊查询或 OCR。少于三个字符的查询会扫描已提取的文本，可能较慢。
+- 支持 UTF-8 或 GB18030 编码的常见文本、Markdown、源码和 HTML，以及 PDF、DOCX、XLSX、PPTX。具体文本后缀见 `docfetcher\extract.py`。不支持旧版 Office、压缩包和加密文档。
+- PDF 扫描图片不会识别为文字；Excel 只读取文件中已有的单元格值，不计算公式；文档预览为提取的文字，不保证原始布局或包含所有对象。
+- 程序只索引用户添加的目录，不跟踪符号链接或目录联接。不能添加重复或互相包含的目录。解析失败或目录不可访问时，通过“查看错误”展示详情，并保留已有索引；已确认删除的文件会从索引移除。移除索引目录不会删除原文件。
+- 索引和提取的文档内容存储在 `%LOCALAPPDATA%\PythonDocFetcher`；这些数据可能包含敏感信息。后台日志也存放在该目录中。
+
+## 后台更新
+
+打开界面时会启动独立后台进程，约每五秒检查一次目录变化；关闭界面不会停止后台。使用“停止后台”可停止它，重新打开界面或点击“启动后台”可再次启动。“刷新索引”会请求后台尽快重新检查。
+
+默认不设置登录自启动。勾选“登录时启动后台”后，仅为当前 Windows 用户配置启动项；取消勾选会移除本应用的启动项。启用自启动时，即使先前手动停止后台，下次登录仍会启动。后台关闭期间的变化会在下次启动时检查。如果移动项目或删除虚拟环境，应先取消自启动并停止后台。
+
+## 测试
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+测试使用临时目录，并会短暂创建测试后台进程和 Tkinter 窗口；不会修改登录自启动设置。
