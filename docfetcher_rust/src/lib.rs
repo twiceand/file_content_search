@@ -26,6 +26,13 @@ pub async fn main_app() -> Result<()> {
                 let command = cmd.get("command").and_then(|v| v.as_str()).unwrap_or("unknown");
                 
                 match command {
+                    "initialize" => {
+                        json!({
+                            "status": "ok",
+                            "roots": [],
+                            "autostart": false
+                        })
+                    },
                     "add_root" => {
                         let path = cmd.get("path").and_then(|v| v.as_str()).unwrap_or("");
                         handle_add_root(path, &indexes)
@@ -45,6 +52,35 @@ pub async fn main_app() -> Result<()> {
                             "message": "DocFetcher Rust Indexer",
                             "version": "0.1.0",
                             "engine": "Tantivy"
+                        })
+                    },
+                    "status" => {
+                        json!({
+                            "status": "ok",
+                            "running": false,
+                            "progress": "",
+                            "error": "",
+                            "issue_count": 0
+                        })
+                    },
+                    "remove" => {
+                        let _id = cmd.get("id").and_then(|v| v.as_i64());
+                        json!({
+                            "status": "ok",
+                            "result": []
+                        })
+                    },
+                    "issues" => {
+                        json!({
+                            "status": "ok",
+                            "issues": [],
+                            "background_error": ""
+                        })
+                    },
+                    "autostart" => {
+                        let _enabled = cmd.get("enabled").and_then(|v| v.as_bool());
+                        json!({
+                            "status": "ok"
                         })
                     },
                     _ => {
