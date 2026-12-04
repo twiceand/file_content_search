@@ -10,11 +10,15 @@ INDEX_WORKERS = 4
 MAX_PENDING_FILES = INDEX_WORKERS * 2
 
 
-def data_dir() -> Path:
+def data_path() -> Path:
     base = os.environ.get("LOCALAPPDATA")
     if not base:
         raise RuntimeError("未设置 LOCALAPPDATA，无法确定本地数据目录")
-    directory = Path(base) / "PythonDocFetcher"
+    return Path(base) / "PythonDocFetcher"
+
+
+def data_dir() -> Path:
+    directory = data_path()
     directory.mkdir(parents=True, exist_ok=True)
     return directory
 
@@ -203,7 +207,8 @@ def scan_root(db: sqlite3.Connection, root_id: int, root_path: str, should_stop=
 
 
 def search(db: sqlite3.Connection, query: str, root_id: int | None = None,
-           extension: str = "", minimum: int | None = None, maximum: int | None = None):
+           extension: str = "", minimum: int | None = None, maximum: int | None = None,
+           limit: int | None = None, offset: int = 0):
     needle = normalize(query)
     if not needle:
         return []
@@ -225,7 +230,9 @@ def search(db: sqlite3.Connection, query: str, root_id: int | None = None,
     if maximum is not None:
         clauses.append("d.size<=?")
         params.append(maximum)
-    return db.execute(
-        "SELECT d.id,d.path,d.size,d.modified_ns FROM documents d WHERE "
-        + " AND ".join(clauses) + " ORDER BY d.path", params
-    ).fetchall()
+    sql = ("SELECT d.id,d.path,d.size,d.modified_ns FROM documents d WHERE "
+           + " AND ".join(clauses) + " ORDER BY d.path")
+    if limit is not None:
+        sql += " LIMIT ? OFFSET ?"
+        params.extend((limit, offset))
+    return db.execute(sql, params).fetchall()

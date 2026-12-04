@@ -35,6 +35,38 @@ py -m venv .venv
 
 默认不设置登录自启动。勾选“登录时启动后台”后，仅为当前 Windows 用户配置启动项；取消勾选会移除本应用的启动项。启用自启动时，即使先前手动停止后台，下次登录仍会启动。后台关闭期间的变化会在下次启动时检查。如果移动项目或删除虚拟环境，应先取消自启动并停止后台。
 
+## MCP 接口
+
+安装依赖后，可通过标准输入输出启动只读 MCP 服务：
+
+```powershell
+.\.venv\Scripts\python.exe -m docfetcher.mcp_server
+```
+
+该命令由 MCP 客户端启动，不是交互式终端界面。先在桌面应用中添加并索引目录；服务只读取现有索引，不启动后台，也不能修改目录或原文件。搜索结果可能滞后于原文件，取决于后台索引更新状态。
+
+例如，VS Code 的 Copilot 原生配置可使用以下 `mcpServers` 配置；将两个示例路径替换为本机项目路径：
+
+```json
+{
+  "mcpServers": {
+    "docfetcher": {
+      "type": "stdio",
+      "command": "C:\\path\\to\\DocFetcher\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "docfetcher.mcp_server"],
+      "cwd": "C:\\path\\to\\DocFetcher",
+      "tools": ["*"]
+    }
+  }
+}
+```
+
+可通过 VS Code 的“Chat: Open Customizations”添加本地命令；也可按 [Copilot MCP 配置说明](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)填写用户级 `mcp-config.json` 或工作区 `.mcp.json`。首次启动及工具调用可能需要用户授权。
+
+提供 `list_index_directories`、`search_documents` 和 `read_indexed_document` 三个只读工具。搜索支持目录筛选和分页，每页最多 100 条；文档内容按字符分页，每次最多返回 20000 字符。读取的是索引中的提取文本，而不是直接读取任意文件。
+
+**隐私提示：** 授权的 MCP 客户端可以读取所有已索引目录及其文档文本，客户端或其连接的模型可能进一步处理这些内容。仅向可信客户端开放，避免索引不希望共享的文件。
+
 ## 测试
 
 ```powershell
