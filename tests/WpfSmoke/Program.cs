@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 using DocFetcher.Wpf;
 
 internal static class Program
@@ -55,6 +56,16 @@ internal static class Program
                 await WaitFor(() => roots.Items.Count == 3, "拖放添加目录");
                 if (!Directory.Exists(dropPath)) throw new Exception("拖放改变了原始目录");
 
+                var splitGrid = (Grid)window.Content;
+                var allSplitters = FindAllChildren<GridSplitter>(splitGrid);
+                var vsplitter = allSplitters.FirstOrDefault(s => s.Height > 0);
+                var hsplitter = allSplitters.FirstOrDefault(s => s.Width > 0);
+                
+                if (vsplitter == null) throw new Exception("未找到垂直分割线");
+                if (hsplitter == null) throw new Exception("未找到水平分割线");
+                if (vsplitter.ShowsPreview != true) throw new Exception("垂直分割线未启用预览");
+                if (hsplitter.ShowsPreview != true) throw new Exception("水平分割线未启用预览");
+
                 var times = new List<double>();
                 for (int i = 0; i < 30; i++)
                 {
@@ -68,6 +79,7 @@ internal static class Program
                 }
                 times.Sort();
                 Console.WriteLine($"WPF layout median: {times[times.Count / 2]:F2} ms");
+                Console.WriteLine("GridSplitter dragging enabled with preview");
                 window.Close();
                 app.Shutdown(0);
             }
@@ -79,6 +91,19 @@ internal static class Program
             }
         };
         return app.Run(window);
+    }
+
+    private static List<T> FindAllChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        var list = new List<T>();
+        int count = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T typedChild) list.Add(typedChild);
+            list.AddRange(FindAllChildren<T>(child));
+        }
+        return list;
     }
 
     private static async Task WaitFor(Func<bool> condition, string description)

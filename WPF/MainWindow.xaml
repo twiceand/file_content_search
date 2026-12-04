@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="本地文档搜索" Width="1250" Height="760" MinWidth="850" MinHeight="560"
         Background="#1E1E1E" Foreground="#CCCCCC" FontFamily="Microsoft YaHei UI" FontSize="13"
-        Loaded="Window_Loaded" Closed="Window_Closed">
+        Loaded="Window_Loaded" Closed="Window_Closed" UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Window.Resources>
         <Style TargetType="Button">
             <Setter Property="Background" Value="#3A3D41"/>
@@ -11,6 +11,7 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="#3C3C3C"/>
@@ -18,11 +19,18 @@
             <Setter Property="CaretBrush" Value="White"/>
             <Setter Property="BorderBrush" Value="#555555"/>
             <Setter Property="Padding" Value="5"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
         <Style TargetType="ComboBox">
             <Setter Property="MinWidth" Value="90"/>
             <Setter Property="Padding" Value="4"/>
             <Setter Property="Margin" Value="5,0,12,0"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+        <Style TargetType="GridSplitter">
+            <Setter Property="Background" Value="#333333"/>
+            <Setter Property="ShowsPreview" Value="True"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
     </Window.Resources>
     <Grid Margin="12">
@@ -71,7 +79,7 @@
                 <ListBox x:Name="RootList" Background="#252526" Foreground="#CCCCCC" BorderThickness="0"
                          DisplayMemberPath="Path" HorizontalContentAlignment="Stretch"/>
             </DockPanel>
-            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#333333"/>
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"/>
             <Grid Grid.Column="2">
                 <Grid.RowDefinitions><RowDefinition Height="2*"/><RowDefinition Height="6"/><RowDefinition Height="3*"/></Grid.RowDefinitions>
                 <DockPanel Grid.Row="0">
@@ -92,7 +100,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
-                <GridSplitter Grid.Row="1" Height="6" VerticalAlignment="Stretch" Background="#333333"/>
+                <GridSplitter Grid.Row="1" Height="6" VerticalAlignment="Stretch"/>
                 <DockPanel Grid.Row="2">
                     <TextBlock DockPanel.Dock="Top" Text="文本预览 · 原始排版请打开原文件"
                                Background="#252526" Padding="10,7" FontWeight="SemiBold"/>
