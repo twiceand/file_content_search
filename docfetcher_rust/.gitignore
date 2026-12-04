@@ -1,0 +1,14 @@
+/target/
+Cargo.lock
+.DS_Store
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+*.iml
+*.tantivy/
+search_index/
+index/
+docfetcher.db
+docfetcher.tantivy
