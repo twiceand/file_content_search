@@ -1,0 +1,5 @@
+WPF/bin/
+WPF/obj/
+tests/WpfSmoke/bin/
+tests/WpfSmoke/obj/
+__pycache__/

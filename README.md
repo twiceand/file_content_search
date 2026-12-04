@@ -4,7 +4,7 @@
 
 ## 安装和运行
 
-需要 Windows、Python 3.12 或更新版本（包含 Tkinter 和支持 FTS5 trigram 的 SQLite），以及 `requirements.txt` 中的依赖。已在 Python 3.15 和 SQLite 3.53 上验证。
+需要 Windows、.NET 10 SDK、Python 3.12 或更新版本（包含支持 FTS5 trigram 的 SQLite），以及 `requirements.txt` 中的依赖。已在 .NET 10、Python 3.15 和 SQLite 3.53 上验证。
 
 在项目目录打开 PowerShell：
 
@@ -13,6 +13,8 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
+
+默认启动 WPF 界面，复用原有 Python 索引与后台进程，索引位置和数据不变。也可以在项目目录运行 `dotnet run --project WPF\DocFetcher.Wpf.csproj`；此方式优先使用项目内 `.venv`，否则使用 PATH 中的 `python`。可通过 `DOCFETCHER_PYTHON` 指定 Python 可执行文件，通过 `DOCFETCHER_ROOT` 指定项目目录。
 
 选择“添加”，或将一个或多个文件夹拖入左侧“索引目录”区域，为需要搜索的目录建立索引。拖入文件、重复或互相包含的目录时会显示错误，其他有效目录仍会添加。首次索引需要时间；输入查询后按回车或点击“搜索”。可以按目录、文件类型和文件大小筛选结果，选择结果显示文本预览，双击结果或点击“打开原文件”可使用系统默认应用查看原始排版。
 
@@ -73,4 +75,4 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-测试使用临时目录，并会短暂创建测试后台进程和 Tkinter 窗口；不会修改登录自启动设置。
+测试使用临时目录，并会短暂创建测试后台进程、Tkinter 和 WPF 窗口；不会修改登录自启动设置。WPF 窗口测试需要 .NET 10 SDK。
